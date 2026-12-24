@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 from lxml import etree
 from pptx import Presentation
+from pptx.enum.shapes import MSO_SHAPE_TYPE
 from pptx.enum.text import MSO_AUTO_SIZE
 from pptx.oxml.ns import qn
 from pptx.util import Pt
@@ -845,6 +846,116 @@ def _is_list_item(pPr):
     return len(pPr) == 0
 
 
+def _column_widths(slide, slide_number):
+    """Read an optional per-slide width directive from speaker notes."""
+    if not slide.has_notes_slide:
+        return None
+    notes = slide.notes_slide.notes_text_frame
+    if notes is None:
+        return None
+    lines = notes.text.splitlines()
+    directives = [line for line in lines if re.match(r"\s*column-widths\s*:", line, re.I)]
+    applied = [line for line in lines if re.match(r"\s*column-widths-applied\s*:", line, re.I)]
+    if not directives:
+        if applied:
+            raise ValueError(f"Slide {slide_number}: column-widths-applied has no column-widths directive.")
+        return None
+    if len(directives) != 1 or len(applied) > 1:
+        raise ValueError(f"Slide {slide_number}: duplicate column-widths directives.")
+
+    pattern = r"\s*column-widths(?:-applied)?\s*:\s*(\d+(?:\.\d+)?)\s*/\s*(\d+(?:\.\d+)?)\s*%?\s*"
+    match = re.fullmatch(pattern, directives[0], re.I)
+    if not match:
+        raise ValueError(f"Slide {slide_number}: expected 'column-widths: 20/80'.")
+    widths = tuple(float(value) for value in match.groups())
+    if min(widths) <= 0 or abs(sum(widths) - 100) > 1e-6:
+        raise ValueError(f"Slide {slide_number}: column widths must be positive and sum to 100.")
+    if applied:
+        previous = re.fullmatch(pattern, applied[0], re.I)
+        if not previous or tuple(float(value) for value in previous.groups()) != widths:
+            raise ValueError(f"Slide {slide_number}: column widths changed after patching; re-render the source.")
+        return None
+    return widths
+
+
+def _patch_column_widths(slide, slide_number):
+    widths = _column_widths(slide, slide_number)
+    if widths is None:
+        return
+
+    layout = slide.slide_layout
+    if layout.name == "Two Content":
+        column_indices = ({1}, {2})
+    elif layout.name == "Comparison":
+        column_indices = ({1, 2}, {3, 4})
+    else:
+        raise ValueError(f"Slide {slide_number}: column-widths requires a Two Content or Comparison layout.")
+
+    columns = []
+    for indices in column_indices:
+        placeholders = [shape for shape in layout.placeholders
+                        if shape.placeholder_format.idx in indices]
+        if len(placeholders) != len(indices) or any(
+            shape.left is None or shape.width is None or shape.width <= 0
+            for shape in placeholders
+        ):
+            raise ValueError(f"Slide {slide_number}: missing column layout geometry.")
+        left = min(shape.left for shape in placeholders)
+        right = max(shape.left + shape.width for shape in placeholders)
+        columns.append((left, right))
+
+    (left_start, left_end), (right_start, right_end) = columns
+    gap = right_start - left_end
+    if gap < 0:
+        raise ValueError(f"Slide {slide_number}: overlapping column layout geometry.")
+    content_width = right_end - left_start - gap
+    left_width = round(content_width * widths[0] / 100)
+    targets = ((left_start, left_start + left_width),
+               (left_start + left_width + gap, right_end))
+
+    for shape in slide.shapes:
+        if shape.is_placeholder:
+            idx = shape.placeholder_format.idx
+            if idx in column_indices[0]:
+                column = 0
+            elif idx in column_indices[1]:
+                column = 1
+            else:
+                continue
+        else:
+            if any(value is None for value in (shape.left, shape.top, shape.width, shape.height)):
+                raise ValueError(f"Slide {slide_number}: shape {shape.name!r} has no geometry.")
+            center = shape.left + shape.width / 2
+            matching = [i for i, (start, end) in enumerate(columns) if start <= center <= end]
+            if len(matching) != 1:
+                raise ValueError(f"Slide {slide_number}: cannot assign shape {shape.name!r} to a column.")
+            column = matching[0]
+
+        shape_left, shape_top, shape_width, shape_height = (
+            shape.left, shape.top, shape.width, shape.height
+        )
+        if any(value is None for value in (shape_left, shape_top, shape_width, shape_height)):
+            raise ValueError(f"Slide {slide_number}: shape {shape.name!r} has no geometry.")
+        old_left, old_right = columns[column]
+        new_left, new_right = targets[column]
+        scale = (new_right - new_left) / (old_right - old_left)
+        target_left = new_left + round((shape_left - old_left) * scale)
+        target_width = round(shape_width * scale)
+        if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
+            factor = min(scale, 1.0)
+            width = round(shape_width * factor)
+            height = round(shape_height * factor)
+            left = target_left + (target_width - width) // 2
+            top = shape_top + (shape_height - height) // 2
+        else:
+            left, top, width, height = target_left, shape_top, target_width, shape_height
+        shape.left, shape.top, shape.width, shape.height = left, top, width, height
+
+    slide.notes_slide.notes_text_frame.add_paragraph().text = (
+        f"column-widths-applied: {widths[0]:g}/{widths[1]:g}"
+    )
+
+
 def patch_deck(cfg, deck_path):
     """Post-process a rendered PPTX: text autofit, insets, code font,
     paragraph indents, and true-size math images."""
@@ -858,7 +969,8 @@ def patch_deck(cfg, deck_path):
     code_font = cfg["font"]["mono"]
     code_size = cfg["font"]["code_size"]
 
-    for slide in deck.slides:
+    for slide_number, slide in enumerate(deck.slides, 1):
+        _patch_column_widths(slide, slide_number)
         for shape in slide.shapes:
             if shape.has_text_frame:
                 text_frame = shape.text_frame

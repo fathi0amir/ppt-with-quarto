@@ -1,6 +1,6 @@
 ---
 title: "Weekly Report"
-subtitle: "2026/10/05"
+subtitle: "2026/11/28"
 author: "Amir Fathi"
 
 format:
@@ -23,11 +23,11 @@ math-config:
 ## Highlights
 
 - Highlights of this week:
-  - Speedup iSCAT filtering
-  - Removing the 20 Hz Vibration noise
+  - Solved the diagonal strips on iSCAT images
+  - iSCAT/TIRF domain labelling and SPT analysis.
 - Next: 
-  - Track the iSCAT data for BMP 50% and 25% samples with MSD analysis
-  - Do SPT with iSCAT for BMP 50% + TAT with higher concentration
+  - Analyze rest of the data for MSD and α-D plot
+  - Find a way to speed up the data image processing pipeline
   - Experiment with the idea of fringe suppression with z Stacking
   - As *in* domains show more confinement, find a way to quantify the
   confinement using gyration tensor, ergodicity analysis, transient confinement
@@ -40,125 +40,165 @@ math-config:
 <!-- *╭──────────────────────────────────────────────────────────────╮ -->
 <!-- *│ Slide                                                        │ -->
 <!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## Flowchart of iSCAT Image Processing
+## Diagonal Strips on iSCAT Images
 
-I have optimized the image processing pipeline for iSCAT data to speed up the filtering process and remove 
-the 20 Hz vibration noise. The flowchart of the new pipeline is shown above. I have speed up the filtering 
-from 20 minutes for 1000 frames down to 1 minute for 4000 frames without losing any particle signal. 
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\iscat-flowchart.png)
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## 20 Hz Vibration Noise Removal
-
-As seen in the image above, there is a 20 Hz noise when plot the intensity for highlighted 
-ROI. My strongest guess is that the 20 Hz noise is due to the mechanical vibration around the microscope. 
-I have not been able to find the source of the vibration yet, but I have been able to remove the 20 Hz noise
-by applying a notch filter to the FFT of the image. This noise can result in strong signal fluctuation which 
-made it very hard to consistently track the particles. Previously (last week), I could track the particles 
-but due to the strong signal fluctuation, one single trajectory could be broken into multiple trajectories. 
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\vibration-noise.png)
+Earlier, I have faced some diagonal strips on the iSCAT images. After detailed investigation, 
+I found it was due to residual on the mirror surfaces after cleaning. This can happen 
+if the cleaning solution is not dry, and it leaves traces after evaporation. I have 
+replaced the solution with a fresh Methanol from the stock and cleaned the mirrors again. 
+It seems to have solved the problem by visual inspection. I will confirm this in the next experiment by taking a few images and checking if the strips are gone.
 
 
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## 20 Hz Vibration Noise Removal
+<!-- ASCII Table Template -->
+<!--
+```bash
+╭────────────┬───────────────┬───────────────╮
+│ Frame Rate │ Exposure Time │ FOV           │
+├────────────┼───────────────┼───────────────┤
+│ 460fps     │ 1.5 ms        │ 13 µm x 13 µm │
+╰────────────┴───────────────┴───────────────╯
+```
+-->
 
-After carefully inspecting the frequency spectrum of the ROI, I can identify the 20 Hz noise (18.5 -20.5 Hz) and 
-its harmonic at 40 Hz. Carefully tuning a notch filter with a reasonable bandwidth to just remove the 20 Hz noise and its harmonic, I can remove the noise without losing any particle signal. One step further, I 
-also remove the very low DC frequency (0 - 1 Hz) to remove the slow drift in the signal
-
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\temporal-notch.png)
-
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## 20 Hz Vibration Noise Removal
-
-The temporal notch filter was applied after correcting the image for the uneven spatial intensity distribution.
-To speed up the process and better filtering, a block of 16 by 16 pixels was used to calculate the FFT and apply the notch filter to every pixel in the block. The image above shows the result of applying the temporal notch filter to the image. The 20 Hz noise is completely removed, and the particle signal is preserved.
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\temporal-notch-image.png)
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## Filters Overview
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\all-filters.png)
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## Tracking Results
-
-A side by side comparison of the overlaid trajectories on the original image and the filtered image is shown above. The video of this tracking result is also attached in the report. The source images were 4313 frames
-recorded at 100 fps. The recording belongs to SLB with 25% BMP at the presence of TAT. I have already several 
-datasets for SLBs with 50% and 25% BMP at the presence of TAT, and I will continue to track the particles in those datasets and do MSD analysis to quantify the diffusion coefficient and confinement of the particles.
-
-![](F:\Amir\OneDrive_Research\Research\Ian Liau\Weekly Reports\2026\2026.10.05 (Amir Fathi - iSCAT Speedup, Vibration Filtering)\tracking-compare.png)
-
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
-
-
-<!-- *╭──────────────────────────────────────────────────────────────╮ -->
-<!-- *│ Slide                                                        │ -->
-<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+<!--
+`╭────────────┬───────────────┬───────────────╮`\
+`│ Frame Rate │ Exposure Time │ FOV           │`\
+`├────────────┼───────────────┼───────────────┤`\
+`│ 460fps     │ 1.5 ms        │ 13 µm x 13 µm │`\
+`╰────────────┴───────────────┴───────────────╯`
+-->
 
 
 
 <!-- *╭──────────────────────────────────────────────────────────────╮ -->
 <!-- *│ Slide                                                        │ -->
 <!-- *╰──────────────────────────────────────────────────────────────╯ -->
+## Tracking and Labelling 
 
+
+
+:::{.columns}
+
+::: {.column width="40%"}
+
+![](f:/Amir/Research/Ian%20Liau/Weekly%20Reports/2026/2026.12.28%20(Amir%20Fathi%20-%20iSCAT-TIRF%20Data%20Analysis)/labels-tracks.png)
+
+:::
+
+::: {.column width="60%"}
+
+I finished the domain labelling, tracking and MSD analysis. 
+
+```bash
+Sample: BMP50_20261125_S02_A03
+Number of tracks: 2119
+Statistics Trajectories:
+╭────────────┬───────────────┬───────────────╮
+│ Out        │ In            │ Cross         │
+├────────────┼───────────────┼───────────────┤
+│ 1697       │ 50            │ 363           │
+╰────────────┴───────────────┴───────────────╯
+```
+:::
+
+:::
+
+::: notes
+column-widths: 40/60
+:::
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+## MSD Analysis
+
+I have also processed the data for MSD analysis and this data set similar to the
+data from the previous report, shows the alpha values cluster about 0.5 for the
+trajectories. There are some false positives in the data that are due to the
+image processing at the edges of the FOV. I have several solutions to remove
+these false positives, before making conclusions about the data as they can skew
+the results. The next step would be to associate the trajectories based on their
+labelling (out/in/cross) and compare the results. Then I will proceed to look
+for representative trajectories that I can search for nano domains using
+transient confinement or transient MSD analysis.
+
+![](f:/Amir/Research/Ian%20Liau/Weekly%20Reports/2026/2026.12.28%20(Amir%20Fathi%20-%20iSCAT-TIRF%20Data%20Analysis)/d-msd.png)
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
+
+
+
+<!-- *╭──────────────────────────────────────────────────────────────╮ -->
+<!-- *│ Slide                                                        │ -->
+<!-- *╰──────────────────────────────────────────────────────────────╯ -->
 
 
 <!-- *╭──────────────────────────────────────────────────────────────╮ -->
 <!-- *│ Meeting Summary                                              │ -->
 <!-- *╰──────────────────────────────────────────────────────────────╯ -->
-## Meeting Summary
+<!-- ## Meeting Summary
 
+
+**Andrew** 
+
+- ...
+-->
+
+<!-- 
+### Daniel
 **Paul**
 
-- Writing thesis
+- We discussed other approached to cluster trajectories based on the 
+α-D plot.
 
 **Tony**
 
-- Writing thesis
+- ...
 
 **Peggy**
 
-- Protein labelling needs more careful preparation to avoid the marker react with the PBS buffer
-before binding to the protein. The flow experiment will be repeated.
-
-**Andrew**
-
-- Make the TIRF FOV illumination much more uniform. 
-- He will work on comparing the binding affinity for TAT, TAT7+, TAT6+, on BMP and PG membranes.
-
-
-<!-- ### Daniel
-- I have discussed the experiment with Daniel to use fs-laser to induce peptide elongation which will 
-be carried out on Monday. 
-  - We can use small ROI (smaller than the confocal FOV) to induce elongation then compare that ROI with the rest of the FOV to see if there is any difference. 
+- ...
+- I have discussed the experiment with Daniel to use fs-laser to induce peptide
+  elongation which will be carried out on Monday. 
+  - We can use small ROI (smaller than the confocal FOV) to induce elongation
+    then compare that ROI with the rest of the FOV to see if there is any
+    difference. 
 
 ### Rui
-- Rui seems busy with the manuscript but later on we will try to try to do experiment on SLBs and 
-see if fs-laser can induce phase separation or assist in domain formation. 
-  - One thing we can try is to use fs-laser to create defects and test the idea that TAT peptides 
-  tend to accumulate in the defects as in the AFM and dSTORM images. -->
+- Rui seems busy with the manuscript but later on we will try to try to do
+  experiment on SLBs and see if fs-laser can induce phase separation or assist
+  in domain formation. 
+  - One thing we can try is to use fs-laser to create defects and test the idea
+    that TAT peptides tend to accumulate in the defects as in the AFM and dSTORM
+    images. 
+-->
 

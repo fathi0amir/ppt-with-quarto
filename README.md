@@ -63,7 +63,7 @@ A personal workflow for building styled PowerPoint decks from Quarto, working ar
 ```         
 uv run style_template.py              ──► builds template.pptx (from Quarto default + style_config.yml)
 quarto render main.qmd                ──► renders deck using template.pptx + math-to-png.lua
-uv run style_template.py --render main.qmd   ──► does BOTH steps, then patches the deck
+uv run style_template.py --render main.qmd   ──► renders, then patches the deck
 ```
 
 The final patch step fixes things that only exist in the rendered deck:
@@ -72,6 +72,7 @@ The final patch step fixes things that only exist in the rendered deck:
 - resizes display-math images to their true physical size and clamps them to their box so they never overflow the slide,
 - swaps pandoc's hardcoded `Courier` code font for the configured monospace font and size,
 - restyles tables (simple grid, no banding) via a style defined in the template.
+- applies optional per-slide column widths from speaker notes.
 
 ## Commands
 
@@ -84,6 +85,44 @@ uv run style_template.py --patch-deck main.pptx          # patch an existing dec
 uv run style_template.py --render main.qmd               # quarto render + patch
 uv run style_template.py --no-regen --patch-deck main.pptx  # skip template rebuild
 ```
+
+### Per-slide column widths
+
+Pandoc's PowerPoint writer ignores the `.column` width attribute. Add a
+`column-widths` directive to the slide's speaker notes instead:
+
+````markdown
+## Tracking and Labelling
+
+:::: {.columns}
+::: {.column}
+Left column content
+:::
+
+::: {.column}
+Right column content
+:::
+::::
+
+::: notes
+column-widths: 20/80
+
+Optional presenter notes.
+:::
+````
+
+Render using `uv run style_template.py --render main.qmd`. The patcher applies
+the percentages to the two content columns, preserving the template's gap.
+Both values must be positive and sum to 100. Slides without the directive are
+unchanged. This supports Pandoc's **Two Content** and **Comparison** layouts;
+it resizes text and tables horizontally and shrinks pictures proportionally
+when necessary, without enlarging them.
+
+The directive stays visible in the PowerPoint speaker notes, along with a
+`column-widths-applied` line used to prevent repeated patching. Change widths
+in the `.qmd` and re-render rather than editing this line in the patched deck.
+The same directive also works with `--patch-deck` on a freshly rendered PPTX.
+Plain `quarto render` alone does not apply the adjustment.
 
 ## Configuration
 
